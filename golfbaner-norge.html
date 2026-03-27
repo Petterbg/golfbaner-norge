@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Golfbaner Norge</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --green-dark: #1a4731;
+      --green-mid: #2d6a4f;
+      --green-light: #52b788;
+      --green-pale: #d8f3dc;
+      --gold: #c9a84c;
+      --text: #1a1a1a;
+      --text-muted: #6b7280;
+      --border: #e5e7eb;
+      --bg: #f9fafb;
+      --white: #ffffff;
+      --radius: 10px;
+      --shadow: 0 2px 8px rgba(0,0,0,0.08);
+      --shadow-hover: 0 6px 20px rgba(0,0,0,0.14);
+    }
+
+    body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); }
+
+    /* HEADER */
+    header {
+      background: var(--green-dark);
+      color: white;
+      padding: 0 24px;
+      height: 60px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 1000;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+    }
+    .logo { display: flex; align-items: center; gap: 10px; font-size: 1.2rem; font-weight: 700; letter-spacing: -0.3px; }
+    .logo-icon { font-size: 1.5rem; }
+    .header-sub { font-size: 0.75rem; color: var(--green-light); font-weight: 400; }
+    .bane-count { background: var(--green-light); color: var(--green-dark); padding: 4px 12px; border-radius: 20px; font-size: 0.8rem; font-weight: 700; }
+
+    /* FILTER BAR */
+    .filterbar {
+      background: white;
+      border-bottom: 1px solid var(--border);
+      padding: 12px 24px;
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .search-wrap { position: relative; flex: 1; min-width: 200px; max-width: 320px; }
+    .search-wrap input {
+      width: 100%;
+      padding: 8px 12px 8px 36px;
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      font-size: 0.9rem;
+      outline: none;
+      transition: border 0.2s;
+    }
+    .search-wrap input:focus { border-color: var(--green-light); }
+    .search-icon { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--text-muted); font-size: 0.9rem; }
+    select {
+      padding: 8px 12px;
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      font-size: 0.85rem;
+      background: white;
+      cursor: pointer;
+      outline: none;
+      color: var(--text);
+      transition: border 0.2s;
+    }
+    select:focus { border-color: var(--green-light); }
+    .filter-label { font-size: 0.78rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; white-space: nowrap; }
+    .btn-reset {
+      padding: 8px 14px;
+      background: transparent;
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      font-size: 0.82rem;
+      cursor: pointer;
+      color: var(--text-muted);
+      transition: all 0.2s;
+    }
+    .btn-reset:hover { border-color: var(--green-light); color: var(--green-mid); }
+
+    /* VIEW TOGGLE */
+    .view-toggle { display: flex; gap: 4px; margin-left: auto; }
+    .view-btn {
+      padding: 7px 14px;
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      background: white;
+      cursor: pointer;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      transition: all 0.15s;
+    }
+    .view-btn.active { background: var(--green-dark); color: white; border-color: var(--green-dark); }
+
+    /* MAIN LAYOUT */
+    .main {
+      display: flex;
+      height: calc(100vh - 115px);
+    }
+
+    /* LEFT PANEL */
+    .panel-list {
+      width: 420px;
+      min-width: 340px;
+      overflow-y: auto;
+      background: var(--bg);
+      border-right: 1px solid var(--border);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .result-info { font-size: 0.82rem; color: var(--text-muted); padding: 0 4px 4px; }
+    .result-info span { font-weight: 700; color: var(--green-mid); }
+
+    /* BANE CARD */
+    .bane-card {
+      background: white;
+      border-radius: var(--radius);
+      border: 1.5px solid var(--border);
+      overflow: hidden;
+      cursor: pointer;
+      transition: all 0.2s;
+      box-shadow: var(--shadow);
+    }
+    .bane-card:hover { box-shadow: var(--shadow-hover); border-color: var(--green-light); transform: translateY(-1px); }
+    .bane-card.active { border-color: var(--green-mid); box-shadow: 0 0 0 3px rgba(82,183,136,0.2); }
+    .card-img {
+      width: 100%;
+      height: 130px;
+      object-fit: cover;
+      background: linear-gradient(135deg, var(--green-dark), var(--green-mid));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 2.5rem;
+      color: rgba(255,255,255,0.3);
+      position: relative;
+    }
+    .card-img img { width: 100%; height: 100%; object-fit: cover; }
+    .card-body { padding: 12px 14px; }
+    .card-header-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 4px; }
+    .card-navn { font-size: 0.97rem; font-weight: 700; color: var(--text); line-height: 1.2; }
+    .card-klubb { font-size: 0.78rem; color: var(--text-muted); margin-bottom: 8px; }
+    .card-meta { display: flex; gap: 6px; flex-wrap: wrap; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 3px 8px;
+      border-radius: 20px;
+      font-size: 0.72rem;
+      font-weight: 600;
+    }
+    .badge-region { background: var(--green-pale); color: var(--green-dark); }
+    .badge-hull { background: #e0f2fe; color: #0369a1; }
+    .badge-vanskelighet-lett { background: #dcfce7; color: #166534; }
+    .badge-vanskelighet-middels { background: #fef9c3; color: #854d0e; }
+    .badge-vanskelighet-vanskelig { background: #fee2e2; color: #991b1b; }
+    .stars { color: var(--gold); font-size: 0.8rem; white-space: nowrap; }
+    .stars span { color: #d1d5db; }
+
+    /* MAP */
+    .panel-map { flex: 1; position: relative; }
+    #map { width: 100%; height: 100%; }
+
+    /* DETAIL OVERLAY */
+    .detail-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.5);
+      z-index: 2000;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .detail-overlay.open { display: flex; }
+    .detail-box {
+      background: white;
+      border-radius: 14px;
+      width: 100%;
+      max-width: 580px;
+      max-height: 88vh;
+      overflow-y: auto;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+    }
+    .detail-img {
+      width: 100%;
+      height: 200px;
+      background: linear-gradient(135deg, var(--green-dark), var(--green-light));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 4rem;
+      color: rgba(255,255,255,0.25);
+      border-radius: 14px 14px 0 0;
+      position: relative;
+    }
+    .detail-close {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      background: rgba(0,0,0,0.4);
+      color: white;
+      border: none;
+      border-radius: 50%;
+      width: 32px;
+      height: 32px;
+      font-size: 1rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.2s;
+    }
+    .detail-close:hover { background: rgba(0,0,0,0.7); }
+    .detail-body { padding: 20px 24px 24px; }
+    .detail-title { font-size: 1.4rem; font-weight: 800; margin-bottom: 2px; }
+    .detail-klubb { color: var(--text-muted); font-size: 0.9rem; margin-bottom: 12px; }
+    .detail-badges { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 16px; }
+    .detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+    .detail-item { background: var(--bg); border-radius: 8px; padding: 10px 14px; }
+    .detail-item-label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-muted); font-weight: 600; margin-bottom: 2px; }
+    .detail-item-value { font-size: 1rem; font-weight: 700; color: var(--text); }
+    .detail-desc { font-size: 0.88rem; color: var(--text-muted); line-height: 1.6; margin-bottom: 16px; }
+    .detail-info-row { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; color: var(--text-muted); margin-bottom: 6px; }
+    .detail-info-row a { color: var(--green-mid); text-decoration: none; font-weight: 600; }
+    .detail-info-row a:hover { text-decoration: underline; }
+    .detail-map { width: 100%; height: 180px; border-radius: 10px; margin-top: 12px; border: 1px solid var(--border); }
+
+    /* EMPTY STATE */
+    .empty-state { text-align: center; padding: 48px 20px; color: var(--text-muted); }
+    .empty-state .icon { font-size: 2.5rem; margin-bottom: 10px; }
+    .empty-state p { font-size: 0.9rem; }
+
+    /* MOBILE */
+    @media (max-width: 768px) {
+      .main { flex-direction: column; height: auto; }
+      .panel-list { width: 100%; border-right: none; border-bottom: 1px solid var(--border); max-height: 50vh; }
+      .panel-map { height: 50vh; }
+      .filterbar { padding: 10px 14px; }
+      .view-toggle { display: none; }
+    }
+
+    /* Leaflet popup */
+    .leaflet-popup-content-wrapper { border-radius: 10px !important; }
+    .popup-inner { padding: 4px 2px; }
+    .popup-name { font-weight: 700; font-size: 0.9rem; color: var(--green-dark); }
+    .popup-meta { font-size: 0.78rem; color: var(--text-muted); margin-top: 2px; }
+    .popup-btn {
+      display: inline-block;
+      margin-top: 6px;
+      padding: 4px 10px;
+      background: var(--green-mid);
+      color: white;
+      border-radius: 6px;
+      font-size: 0.75rem;
+      cursor: pointer;
+      border: none;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <span class="logo-icon">⛳</span>
+    <div>
+      <div>Golfbaner Norge</div>
+      <div class="header-sub">Finn din neste runde</div>
+    </div>
+  </div>
+  <div class="bane-count" id="header-count">— baner</div>
+</header>
+
+<div class="filterbar">
+  <div class="search-wrap">
+    <span class="search-icon">🔍</span>
+    <input type="text" id="sok" placeholder="Søk etter bane..." oninput="filtrer()" />
+  </div>
+  <span class="filter-label">Region</span>
+  <select id="filter-region" onchange="filtrer()">
+    <option value="">Alle regioner</option>
+    <option>Østlandet</option>
+    <option>Vestlandet</option>
+    <option>Trøndelag</option>
+    <option>Midt-Norge</option>
+    <option>Nord-Norge</option>
+    <option>Sørlandet</option>
+  </select>
+  <span class="filter-label">Hull</span>
+  <select id="filter-hull" onchange="filtrer()">
+    <option value="">Alle</option>
+    <option value="9">9 hull</option>
+    <option value="18">18 hull</option>
+    <option value="27">27 hull</option>
+  </select>
+  <span class="filter-label">Sorter</span>
+  <select id="sorter" onchange="filtrer()">
+    <option value="navn">Navn A–Z</option>
+    <option value="rangering">Høyest rangert</option>
+    <option value="hull">Flest hull</option>
+  </select>
+  <button class="btn-reset" onclick="reset()">Nullstill</button>
+  <div class="view-toggle">
+    <button class="view-btn active" id="btn-split" onclick="setView('split')">⊞ Liste + Kart</button>
+    <button class="view-btn" id="btn-liste" onclick="setView('liste')">☰ Kun liste</button>
+    <button class="view-btn" id="btn-kart" onclick="setView('kart')">🗺 Kun kart</button>
+  </div>
+</div>
+
+<div class="main" id="main">
+  <div class="panel-list" id="panel-list">
+    <div class="result-info" id="result-info"></div>
+    <div id="liste"></div>
+  </div>
+  <div class="panel-map" id="panel-map">
+    <div id="map"></div>
+  </div>
+</div>
+
+<!-- DETAIL OVERLAY -->
+<div class="detail-overlay" id="overlay" onclick="lukkDetalj(event)">
+  <div class="detail-box" id="detail-box">
+    <div class="detail-img" id="detail-img">⛳</div>
+    <div class="detail-body">
+      <div class="detail-title" id="d-navn"></div>
+      <div class="detail-klubb" id="d-klubb"></div>
+      <div class="detail-badges" id="d-badges"></div>
+      <div class="detail-grid" id="d-grid"></div>
+      <div class="detail-desc" id="d-desc"></div>
+      <div id="d-info"></div>
+      <div id="detail-map" class="detail-map"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const baner = [
+  { id:1, navn:"Oslo Golfklubb", klubb:"Oslo GK", region:"Østlandet", fylke:"Oslo", hull:18, par:72, rangering:5, vanskelighet:"vanskelig", adresse:"Bogstadveien, Oslo", lat:59.964, lng:10.671, nettside:"https://www.oslgk.no", telefon:"22 50 44 02", beskrivelse:"Norges eldste golfklubb, grunnlagt i 1924. Banen ligger naturskjønt til ved Bogstadvannet med krevende fairways og vakre omgivelser. En av landets mest prestisjefylte baner." },
+  { id:2, navn:"Bogstad Golfklubb", klubb:"Bogstad GK", region:"Østlandet", fylke:"Oslo", hull:18, par:71, rangering:5, vanskelighet:"vanskelig", adresse:"Ankerveien, Oslo", lat:59.960, lng:10.649, nettside:"https://www.bogstad.no", telefon:"22 50 42 00", beskrivelse:"Bogstad er en av Oslos mest populære golfbaner, med utfordrende hull og flott natur rett utenfor byen. Banen er kjent for sine trange fairways og rask greener." },
+  { id:3, navn:"Miklagard Golf", klubb:"Miklagard GK", region:"Østlandet", fylke:"Viken", hull:27, par:108, rangering:5, vanskelighet:"middels", adresse:"Hølen, Vestby", lat:59.566, lng:10.718, nettside:"https://www.miklagard.no", telefon:"64 95 45 00", beskrivelse:"Miklagard er Norges første 27-hullsbane og regnes som en av landets beste. Banen er anlagt i vakker Vestby-natur med tre forskjellige 9-hulls løkker." },
+  { id:4, navn:"Losby Golf", klubb:"Losby GK", region:"Østlandet", fylke:"Viken", hull:18, par:72, rangering:4, vanskelighet:"middels", adresse:"Lørenskog", lat:59.938, lng:10.972, nettside:"https://www.losbygolf.no", telefon:"67 97 67 97", beskrivelse:"Losby Golf er en vakker bane i Lørenskog, omgitt av skog og naturlige terrengformasjoner. Banen er godt vedlikeholdt og passer for alle nivåer." },
+  { id:5, navn:"Hvam Golfklubb", klubb:"Hvam GK", region:"Østlandet", fylke:"Viken", hull:18, par:72, rangering:4, vanskelighet:"middels", adresse:"Hvam, Nes", lat:60.220, lng:11.347, nettside:"https://www.hvamgolf.no", telefon:"63 90 50 00", beskrivelse:"Hvam GK er en trivelig klubb nord for Oslo med en flott 18-hullsbane midt i Romerike-landskapet. God atmosfære og godt tilbud for alle typer spillere." },
+  { id:6, navn:"Drøbak Golfklubb", klubb:"Drøbak GK", region:"Østlandet", fylke:"Viken", hull:18, par:72, rangering:4, vanskelighet:"middels", adresse:"Drøbak, Frogn", lat:59.665, lng:10.630, nettside:"https://www.drobakgolf.no", telefon:"64 93 90 00", beskrivelse:"Flott bane ved Oslofjorden med fantastisk utsikt over fjorden fra flere hull. Banen er kjent for sine vakre omgivelser og utfordrende siste 9 hull." },
+  { id:7, navn:"Fredrikstad Golfklubb", klubb:"Fredrikstad GK", region:"Østlandet", fylke:"Viken", hull:18, par:72, rangering:3, vanskelighet:"middels", adresse:"Fredrikstad", lat:59.212, lng:10.944, nettside:"https://www.fgk.no", telefon:"69 32 44 40", beskrivelse:"En av Østfolds mest populære golfbaner, med en velstelt 18-hullsbane i grønne omgivelser nær Fredrikstad sentrum." },
+  { id:8, navn:"Hamar Golfklubb", klubb:"Hamar GK", region:"Østlandet", fylke:"Innlandet", hull:18, par:72, rangering:3, vanskelighet:"lett", adresse:"Hamar", lat:60.794, lng:11.067, nettside:"https://www.hamargolf.no", telefon:"62 53 36 00", beskrivelse:"Hamar GK tilbyr en åpen og lettgått 18-hullsbane ved Mjøsa. Passer godt for nybegynnere og spillere som ønsker en avslappet runde i flott innlandslandskap." },
+  { id:9, navn:"Vestfold Golfklubb", klubb:"Vestfold GK", region:"Østlandet", fylke:"Vestfold", hull:18, par:72, rangering:4, vanskelighet:"middels", adresse:"Stokke, Sandefjord", lat:59.270, lng:10.296, nettside:"https://www.vestfoldgolf.no", telefon:"33 36 80 00", beskrivelse:"Vestfold GK er en av de fineste banene på Vestfoldkysten med kuppert terreng, vakre trær og utfordrende hull." },
+  { id:10, navn:"Larvik Golfklubb", klubb:"Larvik GK", region:"Østlandet", fylke:"Vestfold", hull:18, par:72, rangering:3, vanskelighet:"lett", adresse:"Larvik", lat:59.054, lng:10.044, nettside:"https://www.larvikgolf.no", telefon:"33 12 55 00", beskrivelse:"En trivelig og ikke for krevende bane nær Larviksbukta. Godt egnet for rekreasjonsspillere og familier." },
+  { id:11, navn:"Stavanger Golfklubb", klubb:"Stavanger GK", region:"Vestlandet", fylke:"Rogaland", hull:18, par:72, rangering:5, vanskelighet:"vanskelig", adresse:"Stavanger", lat:58.969, lng:5.733, nettside:"https://www.stavangergolf.no", telefon:"51 53 37 35", beskrivelse:"Stavanger GK er Norges nest eldste golfklubb fra 1936. Banen er kjent for sin krevende linksstil med sterk vind fra Nordsjøen. En klassiker på Vestlandet." },
+  { id:12, navn:"Jæren Golfklubb", klubb:"Jæren GK", region:"Vestlandet", fylke:"Rogaland", hull:18, par:72, rangering:4, vanskelighet:"middels", adresse:"Bryne, Time", lat:58.740, lng:5.640, nettside:"https://www.jaerengolf.no", telefon:"51 48 30 00", beskrivelse:"Jæren GK ligger på den flate Jæren-sletten med vind fra havet. Banen er åpen og linksinspirert med godt vedlikeholdte greener." },
+  { id:13, navn:"Bergen Golfklubb", klubb:"Bergen GK", region:"Vestlandet", fylke:"Vestland", hull:18, par:72, rangering:5, vanskelighet:"vanskelig", adresse:"Askøy, Bergen", lat:60.432, lng:5.261, nettside:"https://www.bergengolf.no", telefon:"55 18 20 77", beskrivelse:"Bergen GK grunnlagt i 1937 er en av Vestlandets prestisje-baner. Kuppert terreng og vestlandsk natur gir unike utfordringer og vakre omgivelser." },
+  { id:14, navn:"Ålesund Golfklubb", klubb:"Ålesund GK", region:"Midt-Norge", fylke:"Møre og Romsdal", hull:18, par:72, rangering:4, vanskelighet:"middels", adresse:"Vigra, Giske", lat:62.560, lng:6.118, nettside:"https://www.alesundgolf.no", telefon:"70 18 48 00", beskrivelse:"Ålesund GK på Vigra-øya tilbyr en unik golfopplevelse med fjord- og havutsikt. En av Norges mer pittoreske baner med interessante hull langs sjøen." },
+  { id:15, navn:"Molde Golfklubb", klubb:"Molde GK", region:"Midt-Norge", fylke:"Møre og Romsdal", hull:18, par:72, rangering:3, vanskelighet:"middels", adresse:"Molde", lat:62.736, lng:7.159, nettside:"https://www.moldegolf.no", telefon:"71 21 01 30", beskrivelse:"Molde GK har utsikt til de 222 Molde-fjellene og Romsdalsfjorden. En scenisk bane med god vanskelighetsgrad for en bred gruppe spillere." },
+  { id:16, navn:"Trondheim Golfklubb", klubb:"Trondheim GK", region:"Trøndelag", fylke:"Trøndelag", hull:18, par:72, rangering:5, vanskelighet:"vanskelig", adresse:"Trondheim", lat:63.430, lng:10.393, nettside:"https://www.trondheimgolf.no", telefon:"72 84 76 00", beskrivelse:"Trondheim GK er en av Midt-Norges beste baner med skogkledd, krevende layout. Banen har god standard og er godt tilrettelagt for turister." },
+  { id:17, navn:"Steinkjer Golfklubb", klubb:"Steinkjer GK", region:"Trøndelag", fylke:"Trøndelag", hull:18, par:72, rangering:3, vanskelighet:"lett", adresse:"Steinkjer", lat:64.014, lng:11.495, nettside:"https://www.steinkjergolf.no", telefon:"74 16 15 00", beskrivelse:"En rolig og lettgått bane i vakre Steinkjer-omgivelser. God for nybegynnere og for spillere som ønsker en avslappende runde i Trøndelag." },
+  { id:18, navn:"Kristiansand Golfklubb", klubb:"Kristiansand GK", region:"Sørlandet", fylke:"Agder", hull:18, par:72, rangering:4, vanskelighet:"middels", adresse:"Kristiansand", lat:58.146, lng:7.996, nettside:"https://www.kristiansandgolf.no", telefon:"38 04 52 12", beskrivelse:"Kristiansand GK er Sørlandets stolthet med en flott bane i naturlige omgivelser nær sjøen. Godt klima og lang sesong gjør dette til en populær destinasjon." },
+  { id:19, navn:"Bodø Golfklubb", klubb:"Bodø GK", region:"Nord-Norge", fylke:"Nordland", hull:18, par:70, rangering:4, vanskelighet:"middels", adresse:"Bodø", lat:67.280, lng:14.404, nettside:"https://www.bodogolf.no", telefon:"75 52 80 50", beskrivelse:"Bodø GK er Nordens mest nordlige 18-hullsbane og tilbyr midnattssolgolf om sommeren. En unik opplevelse med arktisk natur og spektakulær utsikt." },
+  { id:20, navn:"Tromsø Golfklubb", klubb:"Tromsø GK", region:"Nord-Norge", fylke:"Troms", hull:9, par:35, rangering:3, vanskelighet:"middels", adresse:"Tromsø", lat:69.649, lng:18.956, nettside:"https://www.tromsgolf.no", telefon:"77 61 62 63", beskrivelse:"Tromsø GK tilbyr en spesiell golfopplevelse over polarsirkelen. Golf i midnattssol fra mai til august er en uforglemmelig opplevelse." },
+  { id:21, navn:"Alta Golfklubb", klubb:"Alta GK", region:"Nord-Norge", fylke:"Troms og Finnmark", hull:9, par:34, rangering:3, vanskelighet:"lett", adresse:"Alta", lat:69.969, lng:23.271, nettside:"https://www.altagolf.no", telefon:"78 44 74 00", beskrivelse:"Alta GK er verdens nordligste golfklubb og tilbyr en unik arktisk golfopplevelse. Spill golf med midnattssol og nordlys i horisonten." },
+  { id:22, navn:"Kjekstad Golfklubb", klubb:"Kjekstad GK", region:"Østlandet", fylke:"Viken", hull:18, par:72, rangering:4, vanskelighet:"middels", adresse:"Røyken, Asker", lat:59.751, lng:10.435, nettside:"https://www.kjekstad.no", telefon:"31 29 20 00", beskrivelse:"Kjekstad er en populær 18-hullsbane sørvest for Oslo med variert terreng og fine hull i vakre Røyken-omgivelser." },
+];
+
+let filtrert = [...baner];
+let kart, markers = [], activeId = null, detailKart = null;
+
+// Init kart
+function initKart() {
+  kart = L.map('map').setView([64.5, 17.0], 5);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© OpenStreetMap contributors'
+  }).addTo(kart);
+  oppdaterKartMarkorer(baner);
+}
+
+function lagMarkor(b) {
+  const marker = L.circleMarker([b.lat, b.lng], {
+    radius: 9,
+    fillColor: '#2d6a4f',
+    color: '#ffffff',
+    weight: 2,
+    opacity: 1,
+    fillOpacity: 0.9
+  });
+  marker.bindPopup(`
+    <div class="popup-inner">
+      <div class="popup-name">⛳ ${b.navn}</div>
+      <div class="popup-meta">${b.region} · ${b.hull} hull · Par ${b.par}</div>
+      <button class="popup-btn" onclick="apneDetalj(${b.id})">Se detaljer</button>
+    </div>
+  `);
+  marker.on('click', () => {
+    hightlightKort(b.id);
+  });
+  return marker;
+}
+
+function oppdaterKartMarkorer(liste) {
+  markers.forEach(m => kart.removeLayer(m));
+  markers = [];
+  liste.forEach(b => {
+    const m = lagMarkor(b);
+    m.addTo(kart);
+    markers.push(m);
+  });
+  if (liste.length > 0) {
+    const group = L.featureGroup(markers);
+    kart.fitBounds(group.getBounds().pad(0.1));
+  }
+}
+
+function hightlightKort(id) {
+  document.querySelectorAll('.bane-card').forEach(el => el.classList.remove('active'));
+  const el = document.getElementById('kort-' + id);
+  if (el) {
+    el.classList.add('active');
+    el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+}
+
+function stjerneHtml(n) {
+  let s = '';
+  for (let i = 1; i <= 5; i++) {
+    s += i <= n ? '★' : '<span>★</span>';
+  }
+  return `<span class="stars">${s}</span>`;
+}
+
+function lagKort(b) {
+  const vBadge = `badge-vanskelighet-${b.vanskelighet}`;
+  const vLabel = b.vanskelighet.charAt(0).toUpperCase() + b.vanskelighet.slice(1);
+  return `
+    <div class="bane-card" id="kort-${b.id}" onclick="apneDetalj(${b.id})">
+      <div class="card-img">⛳</div>
+      <div class="card-body">
+        <div class="card-header-row">
+          <div class="card-navn">${b.navn}</div>
+          ${stjerneHtml(b.rangering)}
+        </div>
+        <div class="card-klubb">${b.klubb} · ${b.fylke}</div>
+        <div class="card-meta">
+          <span class="badge badge-region">📍 ${b.region}</span>
+          <span class="badge badge-hull">⛳ ${b.hull} hull</span>
+          <span class="badge ${vBadge}">${vLabel}</span>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function rendrerListe() {
+  const el = document.getElementById('liste');
+  const info = document.getElementById('result-info');
+  document.getElementById('header-count').textContent = `${filtrert.length} baner`;
+  info.innerHTML = `Viser <span>${filtrert.length}</span> av ${baner.length} baner`;
+
+  if (filtrert.length === 0) {
+    el.innerHTML = `<div class="empty-state"><div class="icon">🔍</div><p>Ingen baner matcher søket ditt.<br>Prøv å endre filtrene.</p></div>`;
+    return;
+  }
+  el.innerHTML = filtrert.map(lagKort).join('');
+}
+
+function filtrer() {
+  const sok = document.getElementById('sok').value.toLowerCase();
+  const region = document.getElementById('filter-region').value;
+  const hull = document.getElementById('filter-hull').value;
+  const sortering = document.getElementById('sorter').value;
+
+  filtrert = baner.filter(b => {
+    if (sok && !b.navn.toLowerCase().includes(sok) && !b.klubb.toLowerCase().includes(sok) && !b.fylke.toLowerCase().includes(sok)) return false;
+    if (region && b.region !== region) return false;
+    if (hull && b.hull !== parseInt(hull)) return false;
+    return true;
+  });
+
+  if (sortering === 'rangering') filtrert.sort((a,b) => b.rangering - a.rangering);
+  else if (sortering === 'navn') filtrert.sort((a,b) => a.navn.localeCompare(b.navn, 'no'));
+  else if (sortering === 'hull') filtrert.sort((a,b) => b.hull - a.hull);
+
+  rendrerListe();
+  oppdaterKartMarkorer(filtrert);
+}
+
+function reset() {
+  document.getElementById('sok').value = '';
+  document.getElementById('filter-region').value = '';
+  document.getElementById('filter-hull').value = '';
+  document.getElementById('sorter').value = 'navn';
+  filtrer();
+}
+
+function apneDetalj(id) {
+  const b = baner.find(x => x.id === id);
+  if (!b) return;
+
+  document.getElementById('d-navn').textContent = b.navn;
+  document.getElementById('d-klubb').textContent = b.klubb + ' · ' + b.fylke;
+  document.getElementById('detail-img').innerHTML = `<span style="font-size:4rem;color:rgba(255,255,255,0.2)">⛳</span><button class="detail-close" onclick="lukkDetalj()">✕</button>`;
+
+  const vBadge = `badge-vanskelighet-${b.vanskelighet}`;
+  const vLabel = b.vanskelighet.charAt(0).toUpperCase() + b.vanskelighet.slice(1);
+  document.getElementById('d-badges').innerHTML = `
+    <span class="badge badge-region">📍 ${b.region}</span>
+    <span class="badge badge-hull">⛳ ${b.hull} hull</span>
+    <span class="badge ${vBadge}">${vLabel}</span>
+    ${stjerneHtml(b.rangering)}
+  `;
+
+  document.getElementById('d-grid').innerHTML = `
+    <div class="detail-item"><div class="detail-item-label">Antall hull</div><div class="detail-item-value">${b.hull}</div></div>
+    <div class="detail-item"><div class="detail-item-label">Par</div><div class="detail-item-value">${b.par}</div></div>
+    <div class="detail-item"><div class="detail-item-label">Region</div><div class="detail-item-value">${b.region}</div></div>
+    <div class="detail-item"><div class="detail-item-label">Fylke</div><div class="detail-item-value">${b.fylke}</div></div>
+  `;
+
+  document.getElementById('d-desc').textContent = b.beskrivelse;
+
+  document.getElementById('d-info').innerHTML = `
+    <div class="detail-info-row">📍 ${b.adresse}</div>
+    ${b.telefon ? `<div class="detail-info-row">📞 ${b.telefon}</div>` : ''}
+    ${b.nettside ? `<div class="detail-info-row">🌐 <a href="${b.nettside}" target="_blank">${b.nettside.replace('https://','')}</a></div>` : ''}
+  `;
+
+  document.getElementById('overlay').classList.add('open');
+
+  // Mini-kart i detalj
+  setTimeout(() => {
+    if (detailKart) { detailKart.remove(); detailKart = null; }
+    detailKart = L.map('detail-map').setView([b.lat, b.lng], 13);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© OpenStreetMap'
+    }).addTo(detailKart);
+    L.marker([b.lat, b.lng]).addTo(detailKart).bindPopup(b.navn).openPopup();
+  }, 100);
+}
+
+function lukkDetalj(e) {
+  if (e && e.target !== document.getElementById('overlay')) return;
+  document.getElementById('overlay').classList.remove('open');
+  if (detailKart) { detailKart.remove(); detailKart = null; }
+}
+
+function setView(v) {
+  const pl = document.getElementById('panel-list');
+  const pm = document.getElementById('panel-map');
+  document.querySelectorAll('.view-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('btn-' + v).classList.add('active');
+
+  if (v === 'split') { pl.style.display = ''; pm.style.display = ''; }
+  else if (v === 'liste') { pl.style.display = ''; pm.style.display = 'none'; }
+  else if (v === 'kart') { pl.style.display = 'none'; pm.style.display = ''; setTimeout(() => kart.invalidateSize(), 50); }
+}
+
+// Init
+filtrer();
+initKart();
+</script>
+</body>
+</html>
